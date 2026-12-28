@@ -4,6 +4,6 @@
   "type": "module",
   "description": "Browser-based stream deck with configurable actions and event streaming.",
   "main": "src/server.js",
-  "scripts": { "start": "node src/server.js" },
+  "scripts": { "start": "node src/server.js", "test": "node --test" },
   "engines": { "node": ">=20" }
 }

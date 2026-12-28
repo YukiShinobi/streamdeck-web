@@ -55,9 +55,8 @@ The web server deliberately does **not** execute arbitrary shell commands. The n
 
 <div align="center"><sub>YukiShinobi // use the hardware already on the desk.</sub></div>
 
+## Verify local event delivery
 
-## Scope and maintenance — October 2026
+Run `npm test`. The loopback HTTP test listens on an ephemeral port, connects an SSE receiver, requests the mute button, checks the 202 JSON event against the received event and confirms health returns to zero after disconnect. Unknown button IDs return 404. One behaviour-specific test passed locally (Node 24).
 
-A browser-based control prototype for phone/tablet. Test network access controls before exposing commands beyond a trusted LAN.
-
-This repository is separate from the current featured products: [Project Creation](https://github.com/YukiShinobi/project-creation), [Veyra](https://github.com/YukiShinobi/YukiShinobi-veyra), and [Simply Management](https://github.com/YukiShinobi/SIMPLYMANAGEMENT-WEBSITE). Its README does not constitute verification of a live production deployment.
+The listener reports connected SSE clients; acceptance is not confirmation that OBS executed an action. The control routes do not authenticate callers, so confine them to a trusted local environment and do not expose the prototype to the public internet.
