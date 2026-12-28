@@ -1,8 +1,8 @@
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 
 const PORT = Number(process.env.PORT ?? 9090);
-const listeners = new Set();
 
 const buttons = [
   { id: 'scene-game', label: 'GAME', action: 'scene', payload: { scene: 'game' } },
@@ -12,11 +12,6 @@ const buttons = [
   { id: 'brb', label: 'BRB', action: 'scene', payload: { scene: 'brb' } },
   { id: 'marker', label: 'MARK', action: 'marker', payload: {} }
 ];
-
-function emit(event) {
-  const packet = `data: ${JSON.stringify(event)}\n\n`;
-  for (const res of listeners) res.write(packet);
-}
 
 function json(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
@@ -52,30 +47,39 @@ function html() {
 </style></head><body><main class="wrap"><div class="top"><div><div class="muted">YukiShinobi</div><h1>Web Deck</h1></div><div class="muted">LOCAL CONTROL SURFACE</div></div><div id="deck" class="deck"></div><div id="status" class="status" role="status">waiting for input</div></main><script>async function load(){var buttons=await fetch('/api/buttons').then(function(r){return r.json()});document.getElementById('deck').innerHTML=buttons.map(function(b){return '<button class="key" data-id="'+b.id+'">'+b.label+'</button>'}).join('');document.querySelectorAll('.key').forEach(function(btn){btn.onclick=async function(){var r=await fetch('/api/press/'+btn.dataset.id,{method:'POST'}).then(function(r){return r.json()});document.getElementById('status').textContent='sent '+r.event.action+' · '+new Date().toLocaleTimeString()}})}load();</script></body></html>`;
 }
 
-const server = http.createServer((req, res) => {
-  if (req.method === 'GET' && req.url === '/api/buttons') return json(res, 200, buttons);
-
-  if (req.method === 'GET' && req.url === '/events') {
-    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
-    res.write(': connected\n\n');
-    listeners.add(res);
-    req.on('close', () => listeners.delete(res));
-    return;
+export function createDeckServer() {
+  const listeners = new Set();
+  function emit(event) {
+    const packet = `data: ${JSON.stringify(event)}\n\n`;
+    for (const res of listeners) res.write(packet);
   }
+  return http.createServer((req, res) => {
+    if (req.method === 'GET' && req.url === '/api/buttons') return json(res, 200, buttons);
 
-  if (req.method === 'POST' && req.url?.startsWith('/api/press/')) {
-    const id = req.url.split('/').at(-1);
-    const button = buttons.find(item => item.id === id);
-    if (!button) return json(res, 404, { error: 'Unknown button' });
-    const event = { id: randomUUID(), at: new Date().toISOString(), action: button.action, payload: button.payload };
-    emit(event);
-    return json(res, 202, { accepted: true, event });
-  }
+    if (req.method === 'GET' && req.url === '/events') {
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+      res.write(': connected\n\n');
+      listeners.add(res);
+      res.on('close', () => listeners.delete(res));
+      return;
+    }
 
-  if (req.method === 'GET' && req.url === '/health') return json(res, 200, { ok: true, connectedAgents: listeners.size });
+    if (req.method === 'POST' && req.url?.startsWith('/api/press/')) {
+      const id = req.url.split('/').at(-1);
+      const button = buttons.find(item => item.id === id);
+      if (!button) return json(res, 404, { error: 'Unknown button' });
+      const event = { id: randomUUID(), at: new Date().toISOString(), action: button.action, payload: button.payload };
+      emit(event);
+      return json(res, 202, { accepted: true, event });
+    }
 
-  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  res.end(html());
-});
+    if (req.method === 'GET' && req.url === '/health') return json(res, 200, { ok: true, connectedAgents: listeners.size });
 
-server.listen(PORT, () => console.log(`Web Deck: http://localhost:${PORT}`));
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(html());
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  createDeckServer().listen(PORT, () => console.log(`Web Deck: http://localhost:${PORT}`));
+}
